@@ -4,5 +4,15 @@
   "wallpaper_order": "shuffle",
   "wallpaper_dim": 20,
   "dock_opacity": 70,
-  "background_color": "#070A14"
+  "background_color": "#070A14",
+  "dock_apps": ["com.google.android.youtube.tv", "org.smarttube.stable", "ru.twicker.lampa", "ru.kinopoisk.tv"],
+  "vpn_app": "io.github.romanvht.byedpi",
+  "ambient_glow": false,
+  "app_library": true,
+  "library_button": true,
+  "show_library_pill": true,
+  "tile_menu": true,
+  "online_wallpapers": "bing",
+  "online_wallpapers_keep": 8,
+  "online_wallpapers_hour": 6
 }
