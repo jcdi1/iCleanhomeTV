@@ -24,7 +24,7 @@ data (including `order.txt`, the owner's tile order).
 
 ## Updates
 
-`app/src/main/res/values/config.xml` points `update_repo` at this fork (`poopyscoop2/iCleanhomeTV`), so the
+`app/src/main/res/values/config.xml` points `update_repo` at this fork (`jcdi1/iCleanhomeTV`), so the
 launcher's own one-click update looks at this repository's releases, not upstream's. For an update to install:
 
 1. keep the same signing key (the debug keystore used to build the installed APK);
