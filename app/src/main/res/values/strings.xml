@@ -161,7 +161,9 @@
 
     <string name="wallpaper_picker_title">Wallpaper</string>
     <string name="wallpaper_picker_hint">Pick a picture for Home, or keep them rotating</string>
-    <string name="wallpaper_picker_rotation">All pictures, rotating</string>
+    <string name="wallpaper_picker_rotation">All pictures, rotating</string>    <string name="wallpaper_picker_bing">Bing: picture of the day</string>
+    <string name="online_wallpapers_added">Added %1$d Bing pictures</string>
+
     <string name="wallpaper_picker_none">No wallpaper</string>
     <string name="wallpaper_picker_photo">Picture %1$d</string>
     <string name="wallpaper_picker_check">✓</string>
@@ -194,6 +196,9 @@
     <string name="settings_reorder">App order</string>
     <string name="settings_open_on_start">On launch</string>
     <string name="settings_wifi">Wi-Fi name</string>
+    <string name="settings_ambient">Colour wash</string>
+    <string name="settings_ambient_hint">Tints the whole screen in the colour of the focused app. Off keeps the wallpaper clean.</string>
+
     <string name="settings_advanced_hint">Lifts tiles and smooths colour transitions. Can use more memory on weak boxes.</string>
     <string name="settings_home_hint">Which screen the Home button opens.</string>
 

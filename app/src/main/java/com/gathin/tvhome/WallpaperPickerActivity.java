@@ -30,6 +30,8 @@ public final class WallpaperPickerActivity extends Activity {
     private static final int KIND_ROTATION = 0;
     private static final int KIND_PHOTO = 1;
     private static final int KIND_NONE = 2;
+    /** Bing's downloaded pictures: their own choice, so the bundled rotation stays exactly the theme's. */
+    private static final int KIND_BING = 3;
     private static final int THUMB_WIDTH = 480;
     private static final int COLUMNS = 3;
     private static final int SIDE_DP = 72;
@@ -55,6 +57,8 @@ public final class WallpaperPickerActivity extends Activity {
     private final ExecutorService thumbs = Executors.newFixedThreadPool(2);
     private SharedPreferences choices;
     private String currentChoice;
+    /** With online pictures on and nothing picked yet, Home shows them: the picker marks that tile as current. */
+    private boolean bingDefault;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -62,6 +66,8 @@ public final class WallpaperPickerActivity extends Activity {
         setContentView(R.layout.activity_wallpaper_picker);
         choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         currentChoice = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
+        bingDefault = currentChoice == null && OnlineWallpapers.enabled(this)
+                && !OnlineWallpapers.images(this).isEmpty();
         buildTiles();
         buildRows();
         focusCurrent();
@@ -72,6 +78,12 @@ public final class WallpaperPickerActivity extends Activity {
         List<File> images = dir == null ? new ArrayList<>()
                 : new ArrayList<>(WallpaperRotation.images(new File(dir, "wallpapers")));
         tiles.add(new Tile(KIND_ROTATION, null, 0, null));
+        if (OnlineWallpapers.enabled(this)) {
+            // The tile shows the newest downloaded picture, so it is clear what the choice looks like; before the
+            // first fetch there is none and the tile keeps the generic preview.
+            List<File> online = OnlineWallpapers.images(this);
+            tiles.add(new Tile(KIND_BING, online.isEmpty() ? null : online.get(0), 0, null));
+        }
         for (int i = 0; i < images.size(); i++) {
             File file = images.get(i);
             tiles.add(new Tile(KIND_PHOTO, file, i + 1, null));
@@ -134,17 +146,26 @@ public final class WallpaperPickerActivity extends Activity {
         ImageView image = view.findViewById(R.id.wallpaperImage);
         TextView label = view.findViewById(R.id.wallpaperLabel);
         TextView check = view.findViewById(R.id.wallpaperCheck);
-        if (tile.kind == KIND_PHOTO) {
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            if (tile.thumb != null) {
-                image.setBackground(null);
-                image.setImageBitmap(tile.thumb);
+        if (tile.kind == KIND_PHOTO || tile.kind == KIND_BING) {
+            if (tile.kind == KIND_BING) {
+                label.setText(R.string.wallpaper_picker_bing);
+            } else {
+                label.setText(getString(R.string.wallpaper_picker_photo, tile.index));
+            }
+            if (tile.file != null) {
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                if (tile.thumb != null) {
+                    image.setBackground(null);
+                    image.setImageBitmap(tile.thumb);
+                } else {
+                    image.setImageDrawable(null);
+                    image.setBackgroundColor(0xFF1A2430);
+                    loadThumb(tile, image);
+                }
             } else {
                 image.setImageDrawable(null);
-                image.setBackgroundColor(0xFF1A2430);
-                loadThumb(tile, image);
+                image.setBackgroundResource(R.drawable.wallpaper_special_rotation);
             }
-            label.setText(getString(R.string.wallpaper_picker_photo, tile.index));
         } else {
             image.setImageDrawable(null);
             image.setBackgroundResource(tile.kind == KIND_ROTATION
@@ -163,8 +184,11 @@ public final class WallpaperPickerActivity extends Activity {
     }
 
     private boolean isCurrent(Tile tile) {
-        if (tile.kind == KIND_ROTATION) return currentChoice == null;
+        if (tile.kind == KIND_ROTATION) {
+            return currentChoice == null ? !bingDefault : WallpaperRotation.CHOICE_THEME.equals(currentChoice);
+        }
         if (tile.kind == KIND_NONE) return "none".equals(currentChoice);
+        if (tile.kind == KIND_BING) return WallpaperRotation.CHOICE_BING.equals(currentChoice) || bingDefault;
         return tile.file != null && tile.file.getName().equals(currentChoice);
     }
 
@@ -187,9 +211,14 @@ public final class WallpaperPickerActivity extends Activity {
     private void apply(Tile tile) {
         SharedPreferences.Editor editor = choices.edit();
         if (tile.kind == KIND_ROTATION) {
-            editor.remove(Config.WALLPAPER_CHOICE_KEY);
+            // With online pictures on and nothing picked, "rotation" has to be said out loud as the theme's own
+            // pictures, or the default would keep showing the online ones.
+            if (bingDefault) editor.putString(Config.WALLPAPER_CHOICE_KEY, WallpaperRotation.CHOICE_THEME);
+            else editor.remove(Config.WALLPAPER_CHOICE_KEY);
         } else if (tile.kind == KIND_NONE) {
             editor.putString(Config.WALLPAPER_CHOICE_KEY, "none");
+        } else if (tile.kind == KIND_BING) {
+            editor.putString(Config.WALLPAPER_CHOICE_KEY, WallpaperRotation.CHOICE_BING);
         } else {
             editor.putString(Config.WALLPAPER_CHOICE_KEY, tile.file.getName());
         }

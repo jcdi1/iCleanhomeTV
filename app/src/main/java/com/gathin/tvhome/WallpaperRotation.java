@@ -43,6 +43,12 @@ final class WallpaperRotation {
     /** The on-TV choice (Launcher settings, Wallpaper) that turns the wallpaper off. */
     static final String CHOICE_NONE = "none";
 
+    /** The on-TV choice that rotates through the pictures downloaded from the internet (Bing), on their own. */
+    static final String CHOICE_BING = "bing";
+
+    /** The on-TV choice that keeps the theme's own pictures even when online pictures are available. */
+    static final String CHOICE_THEME = "theme";
+
     /**
      * What an on-TV wallpaper choice puts on Home in place of the theme's rotation: null when the theme decides
      * (no choice, or a picture that is no longer there), an empty list for {@link #CHOICE_NONE}, or the one picture

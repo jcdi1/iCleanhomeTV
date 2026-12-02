@@ -70,6 +70,9 @@ public final class LauncherSettingsActivity extends Activity {
     private String clockFormat;
     private boolean animations;
     private boolean advancedEffects;
+    /** The colour wash behind the tiles: ambient_glow from the theme, switchable here. */
+    private boolean ambientGlow;
+    private TextView ambientChoice;
     /** config.xml update_repo (Updater): the update rows show only when the build has one. */
     private String updateRepo;
     private boolean updateChecks;
@@ -93,6 +96,7 @@ public final class LauncherSettingsActivity extends Activity {
         clockFormat = config.clockFormat;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
+        ambientGlow = choices.getBoolean(Config.AMBIENT_GLOW_KEY, config.ambientGlow);
 
         int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7};
         for (int i = 0; i < ids.length; i++) {
@@ -182,6 +186,13 @@ public final class LauncherSettingsActivity extends Activity {
             }
         });
         openOnStartValue = findViewById(R.id.openOnStartValue);
+        ambientChoice = findViewById(R.id.ambientChoice);
+        findViewById(R.id.ambientRow).setOnClickListener(v -> {
+            ambientGlow = !ambientGlow;
+            choices.edit().putBoolean(Config.AMBIENT_GLOW_KEY, ambientGlow).apply();
+            changed();
+            refresh();
+        });
         if (config.openOnStartChoice) {
             findViewById(R.id.openOnStartRow).setVisibility(View.VISIBLE);
             findViewById(R.id.openOnStartRow).setOnClickListener(v -> showOpenOnStartPicker());
@@ -192,7 +203,7 @@ public final class LauncherSettingsActivity extends Activity {
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
                     .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY)
-                    .remove(Config.SCENE_HOME_KEY).commit();
+                    .remove(Config.SCENE_HOME_KEY).remove(Config.AMBIENT_GLOW_KEY).commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
@@ -200,6 +211,7 @@ public final class LauncherSettingsActivity extends Activity {
             clockFormat = current.clockFormat;
             animations = current.animations;
             advancedEffects = current.animations && current.advancedEffects;
+            ambientGlow = current.ambientGlow;
             changed();
             refresh();
         });
@@ -340,6 +352,8 @@ public final class LauncherSettingsActivity extends Activity {
         animationsChoice.setSelected(animations);
         advancedChoice.setText(advancedEffects ? R.string.on : R.string.off);
         advancedChoice.setSelected(advancedEffects);
+        ambientChoice.setText(ambientGlow ? R.string.on : R.string.off);
+        ambientChoice.setSelected(ambientGlow);
         advancedRow.setEnabled(animations);
         advancedRow.setAlpha(animations ? 1f : 0.55f);
         wallpaperChoice.setText(wallpaperState(this, choices));

@@ -31,9 +31,15 @@ import java.util.concurrent.Future;
 
 /** Displays and rotates a theme's local wallpaper images while Home is visible. */
 final class WallpaperPlayer {
+    /** How long a new picture takes to fade in over the previous one. */
+    private static final int FADE_MS = 450;
     private FrameLayout root;
     private final Context context;
-    private final ImageView image;
+    /** The layer the pictures are shown on; {@link #imageNext} is the other one, for the crossfade. */
+    private ImageView image;
+    private ImageView imageNext;
+    /** Reduced motion or animations off: the picture simply changes, as before. */
+    private final boolean fade;
     private final int backgroundColor;
     private final List<File> files;
     private final long interval;
@@ -98,18 +104,29 @@ final class WallpaperPlayer {
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         width = metrics.widthPixels;
         height = metrics.heightPixels;
-        image = new ImageView(context);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        fade = config.animations && !config.reducedMotion;
+        image = makeLayer();
+        imageNext = makeLayer();
+        names = config.wallpaperCaptions && config.wallpaperEnabled && !files.isEmpty()
+                ? WallpaperCaptions.read(files.get(0).getParentFile()) : Collections.emptyMap();
+        if (config.wallpaperEnabled && !files.isEmpty()) firstPicture = decoder.submit(this::loadFirst);
+    }
+
+    /**
+     * One full-screen layer for a picture. Two of them make the crossfade: the next picture fades in on the spare
+     * one while the old one fades out, so no frame ever shows the plain background between them.
+     */
+    private ImageView makeLayer() {
+        ImageView view = new ImageView(context);
+        view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         // The dim is a multiply on the picture as it is drawn: the same result as painting black over it, without a
         // 45 ms pass over every decoded bitmap before the first frame, and no full-screen shade layer.
         if (dimColor != 0) {
             int shade = 255 - (dimColor >>> 24);
-            image.setColorFilter(0xFF000000 | shade << 16 | shade << 8 | shade, android.graphics.PorterDuff.Mode.MULTIPLY);
+            view.setColorFilter(0xFF000000 | shade << 16 | shade << 8 | shade, android.graphics.PorterDuff.Mode.MULTIPLY);
         }
-        names = config.wallpaperCaptions && config.wallpaperEnabled && !files.isEmpty()
-                ? WallpaperCaptions.read(files.get(0).getParentFile()) : Collections.emptyMap();
-        if (config.wallpaperEnabled && !files.isEmpty()) firstPicture = decoder.submit(this::loadFirst);
+        return view;
     }
 
     /** Puts the wallpaper into Home's root once the layout exists, waiting for the first picture if it is still decoding. */
@@ -117,7 +134,11 @@ final class WallpaperPlayer {
         this.root = root;
         caption = names.isEmpty() ? null : makeCaption(context, root);
         if (firstPicture == null) return;
-        root.addView(image, 0, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        imageNext.setAlpha(0f);
+        root.addView(imageNext, 0, fill);
+        root.addView(image, 1, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         First first = null;
         try {
@@ -180,6 +201,7 @@ final class WallpaperPlayer {
     void releaseForMemoryPressure() {
         if (current == null) return;
         image.setImageDrawable(null);
+        if (imageNext != null) imageNext.setImageDrawable(null);
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
@@ -298,14 +320,31 @@ final class WallpaperPlayer {
         return key.toString();
     }
 
-    /** Puts a picture on screen and releases the previous one after a frame has drawn the new one. */
+    /** Puts a picture on screen, fading it in over the previous one, and releases the old one afterwards. */
     private void show(Bitmap bitmap) {
         Bitmap old = current;
         current = bitmap;
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
-        image.setImageBitmap(bitmap);
-        if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
+        if (old == null || !fade) {
+            // The first picture, or no motion wanted: put it in place in one step.
+            image.setImageBitmap(bitmap);
+            if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
+            return;
+        }
+        final ImageView outgoing = image;
+        final ImageView incoming = imageNext;
+        incoming.setImageBitmap(bitmap);
+        incoming.setAlpha(0f);
+        incoming.animate().cancel();
+        outgoing.animate().cancel();
+        incoming.animate().alpha(1f).setDuration(FADE_MS).start();
+        outgoing.animate().alpha(0f).setDuration(FADE_MS)
+                .withEndAction(() -> outgoing.setImageDrawable(null)).start();
+        image = incoming;
+        imageNext = outgoing;
+        // The old bitmap is still drawn by the outgoing layer for the length of the fade.
+        if (old != bitmap) image.postDelayed(old::recycle, FADE_MS + 300);
     }
 
     /** Last decode cost in ms, shown in the performance dialog. */

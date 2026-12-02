@@ -158,7 +158,9 @@
 
     <string name="wallpaper_picker_title">Обои</string>
     <string name="wallpaper_picker_hint">Выбери картинку для домашнего экрана или оставь ротацию</string>
-    <string name="wallpaper_picker_rotation">Все картинки, ротация</string>
+    <string name="wallpaper_picker_rotation">Все картинки, ротация</string>    <string name="wallpaper_picker_bing">Bing: фото дня</string>
+    <string name="online_wallpapers_added">Загружено фото Bing: %1$d</string>
+
     <string name="wallpaper_picker_none">Без обоев</string>
     <string name="wallpaper_picker_photo">Обои %1$d</string>
     <string name="wallpaper_picker_check">✓</string>
@@ -191,6 +193,9 @@
     <string name="settings_reorder">Порядок приложений</string>
     <string name="settings_open_on_start">При запуске</string>
     <string name="settings_wifi">Имя Wi-Fi</string>
+    <string name="settings_ambient">Цветная подсветка</string>
+    <string name="settings_ambient_hint">Заливает экран цветом выбранной иконки. Выключено — обои остаются чистыми.</string>
+
     <string name="settings_advanced_hint">Поднимает плитки и сглаживает переходы. Может нагружать память на слабых приставках.</string>
     <string name="settings_home_hint">Какой экран открывается по кнопке «Домой».</string>
 

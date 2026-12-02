@@ -116,6 +116,13 @@
 
                     <TextView style="@style/SettingsHint" android:text="@string/settings_advanced_hint" />
 
+                    <LinearLayout android:id="@+id/ambientRow" style="@style/SettingsCard">
+                        <TextView style="@style/SettingsLabel" android:text="@string/settings_ambient" />
+                        <TextView android:id="@+id/ambientChoice" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+
+                    <TextView style="@style/SettingsHint" android:text="@string/settings_ambient_hint" />
+
                     <LinearLayout android:id="@+id/followThemeRow" style="@style/SettingsCard">
                         <TextView style="@style/SettingsLabel" android:text="@string/settings_follow" />
                         <TextView android:id="@+id/followThemeValue" style="@style/SettingsValue" />

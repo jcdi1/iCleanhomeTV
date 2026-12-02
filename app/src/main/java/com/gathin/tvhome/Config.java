@@ -291,6 +291,19 @@ final class Config {
     final String updateRepo;
     /** The update check as chosen on the TV (Fine-tuning); Home checks only with a repository and this on. */
     final boolean updateChecks;
+    /**
+     * Online pictures (config.json, {@code online_wallpapers}): "bing" for Bing's picture of the day, empty for
+     * none. A source of its own, so the picker can offer it as a separate choice and the bundled rotation stays
+     * exactly the theme's pictures.
+     */
+    String onlineWallpapers = "";
+    /** How many downloaded pictures to keep on the TV ({@code online_wallpapers_keep}). */
+    int onlineWallpapersKeep = 8;
+    /** The local hour from which the once-a-day fetch may run ({@code online_wallpapers_hour}). */
+    int onlineWallpapersHour = 6;
+
+    /** The on-TV switch for the colour wash (Launcher settings); overrides ambient_glow from the theme. */
+    static final String AMBIENT_GLOW_KEY = "ambient_glow";
 
     private Config(List<String> dockApps, boolean fillDock, List<String> hiddenApps, List<String> libraryApps, List<String> libraryExcludedApps, String liveTvPackage,
                    String liveTvAction, String liveTvInputId, Map<String, String> launchActions, Map<String, String> appLabels,
@@ -694,7 +707,9 @@ final class Config {
         // so a theme or an old config can't leave the screen half in it.
         if (sceneHome) {
             cinematic = true;
-            ambientGlow = true;
+            // The scene turns the glow on by default, but a theme may still say no: the colour wash over the whole
+            // screen is a taste thing, and "ambient_glow": false in config.json removes it.
+            ambientGlow = json == null || bool(json, "ambient_glow", true);
             dockTitle = true;
             dockRow = true;
             singleRow = true;
@@ -709,6 +724,12 @@ final class Config {
             iconOnlyButtons = false;
             glassStyle = GLASS_RIM;
         }
+        // The colour wash can also be switched on the TV itself (Launcher settings); that choice wins over the theme.
+        ambientGlow = choices.getBoolean(AMBIENT_GLOW_KEY, ambientGlow);
+        // The library pill is a full-width "Библиотека приложений" row, made for the grid under the dock. In the
+        // single-row scene it would be squeezed into one dock cell - a wrapped, unreadable pill that also broke
+        // the sideways scroll when focused. There the top-bar library button is the way in.
+        if (singleRow) showLibraryPill = false;
         int chosenColumns = choices.getInt("columns", columns);
         if (chosenColumns >= 4 && chosenColumns <= 7) columns = chosenColumns;
         int chosenRows = choices.getInt(ROWS_BELOW_DOCK_KEY, rowsBelow);
@@ -735,11 +756,24 @@ final class Config {
         }
         if (wallpapers.isEmpty() && wallpaper != null) wallpapers.add(wallpaper);
         // An on-TV wallpaper pick overrides the theme: a filename from the wallpapers/
-        // collection, or "none". Unset means the theme decides (off by default).
+        // collection, "bing" for the downloaded online pictures, or "none". Unset means the theme decides.
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
-        List<File> chosen = WallpaperRotation.chosen(dir == null ? Collections.emptyList()
-                : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
-        if (chosen != null) {
+        List<File> online = OnlineWallpapers.images(ctx);
+        // No choice at all means the online source, when one is switched on: the owner asked for it, and the
+        // picker still offers the theme's own pictures as their own choice (CHOICE_THEME).
+        boolean wantOnline = !online.isEmpty()
+                && (wallpaperChoice == null || WallpaperRotation.CHOICE_BING.equals(wallpaperChoice));
+        if (wantOnline) {
+            wallpapers.clear();
+            wallpapers.addAll(online);
+            wallpaper = null;
+            wallpaperEnabled = true;
+        }
+        List<File> chosen = wallpaperChoice == null || WallpaperRotation.CHOICE_THEME.equals(wallpaperChoice)
+                ? null
+                : WallpaperRotation.chosen(dir == null ? Collections.emptyList()
+                        : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
+        if (chosen != null && !wantOnline) {
             wallpapers.clear();
             wallpapers.addAll(chosen);
             wallpaper = chosen.isEmpty() ? null : chosen.get(0);
@@ -750,7 +784,7 @@ final class Config {
         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
 
-        return new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
+        Config config = new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
                 Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
                 openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
@@ -768,6 +802,11 @@ final class Config {
                 settingsKeyClearTask, sceneHome,
                 Updater.validRepo(updateRepo) && Updater.RELEASE_PACKAGE.equals(ctx.getPackageName()) ? updateRepo : "",
                 choices.getBoolean(UPDATE_CHECKS_KEY, true));
+        // Online pictures: a source of their own, offered in the picker as a separate choice.
+        config.onlineWallpapers = json == null ? "" : string(json, "online_wallpapers", "");
+        config.onlineWallpapersKeep = json == null ? 8 : integer(json, "online_wallpapers_keep", 8, 1, 30);
+        config.onlineWallpapersHour = json == null ? 6 : integer(json, "online_wallpapers_hour", 6, 0, 23);
+        return config;
     }
 
     /**

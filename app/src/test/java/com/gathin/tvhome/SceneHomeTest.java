@@ -8,21 +8,38 @@ import static org.junit.Assert.assertEquals;
 public class SceneHomeTest {
 
     @Test
-    public void aCardAlreadyOnTheAnchorDoesNotScroll() {
-        assertEquals(0, SceneHome.anchorDx(0, 0));
-        assertEquals(0, SceneHome.anchorDx(24, 24));
+    public void theFocusMovesThroughTheFirstHalfBeforeTheRowFollows() {
+        // 1920 px wide, 480 px cells: four are visible, so the middle pivot is the second cell and the row stands
+        // still while the focus is on it (dx 0). The first cell sits before the pivot, so its target is negative
+        // and clamps at the row's start.
+        assertEquals(0, SceneHome.followDx(480, 480, 0, 1920));
+        assertEquals(-480, SceneHome.followDx(0, 480, 0, 1920));
     }
 
     @Test
-    public void aCardAheadScrollsForwardByItsWholeDistanceEvenWhenItIsOnScreen() {
-        // The next card is one cell (419 px) to the right of the anchor and fully visible: still the whole cell.
-        assertEquals(419, SceneHome.anchorDx(419, 0));
-        assertEquals(395, SceneHome.anchorDx(419, 24));
+    public void pastThePivotTheRowFollowsTheFocusOneCellAtATime() {
+        assertEquals(480, SceneHome.followDx(960, 480, 0, 1920));
+        assertEquals(960, SceneHome.followDx(1440, 480, 0, 1920));
     }
 
     @Test
-    public void aCardBehindScrollsBack() {
-        assertEquals(-419, SceneHome.anchorDx(-419, 0));
+    public void sixVisibleCellsPutThePivotOnTheThird() {
+        // 1920 / 320 = six visible: the third cell is the pivot (index 2), so the row follows from the fourth.
+        assertEquals(0, SceneHome.followDx(640, 320, 0, 1920));
+        assertEquals(320, SceneHome.followDx(960, 320, 0, 1920));
+    }
+
+    @Test
+    public void fiveVisibleCellsPutThePivotOnTheThirdToo() {
+        // 1920 / 384 = five visible: (5-1)/2 = 2, the third cell.
+        assertEquals(0, SceneHome.followDx(768, 384, 0, 1920));
+        assertEquals(384, SceneHome.followDx(1152, 384, 0, 1920));
+    }
+
+    @Test
+    public void aRowWithNoCellWidthOrNoViewportNeverScrolls() {
+        assertEquals(0, SceneHome.followDx(500, 0, 0, 1920));
+        assertEquals(0, SceneHome.followDx(500, 480, 800, 800));
     }
 
     @Test

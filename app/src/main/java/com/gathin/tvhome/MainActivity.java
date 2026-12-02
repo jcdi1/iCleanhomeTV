@@ -469,6 +469,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (festive) updateWifiLabel();
             sky.update();
             wallpaperPlayer.update();
+            // A TV left on overnight starts the new day's Bing picture at the configured hour, without a restart.
+            OnlineWallpapers.refreshIfDue(MainActivity.this);
             handler.postDelayed(this, MINUTE_MS);
         }
     };
@@ -485,6 +487,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // inflate first: the tile artwork and fonts warm up on their own thread, and the wallpaper decodes on its own.
         StartupWarmup.start(this);
         installBundledTheme();
+        // Bing's picture of the day, at most once a day: Home is recreated once when new pictures arrive.
+        OnlineWallpapers.refreshIfDue(this);
         requestHomeRoleIfNeeded();
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
@@ -677,18 +681,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                                                          @NonNull Rect rect, boolean immediate,
                                                          boolean focusedChildVisible) {
                 if (singleRow) {
-                    // Sideways: scroll just enough to bring the tile's cell inside the padding. Cells are a
-                    // column wide, so the row moves a whole tile at a time and the tiles stay on the columns.
-                    // The whole cell, not the card rect passed in: the card is narrower and centred in it.
-                    int left = child.getLeft();
-                    int right = child.getRight();
-                    int dx;
-                    // The scene's focused card always stands on the left edge (see the end space added below).
-                    if (scene && !rtlAppGrid) dx = SceneHome.anchorDx(left, getPaddingLeft());
-                    else if (left < getPaddingLeft()) dx = left - getPaddingLeft();
-                    else if (right > getWidth() - getPaddingRight()) dx = right - (getWidth() - getPaddingRight());
-                    else dx = 0;
+                    // Sideways, the stock Android TV way: the focus moves through the cells that are on screen and
+                    // the row stands still until the focus passes the middle of them; from there the row follows
+                    // it, the focused cell riding on the middle pivot. Cells are a column wide, so the row moves a
+                    // whole tile at a time and the tiles stay on the columns.
+                    int dx = SceneHome.followDx(child.getLeft(), child.getWidth(),
+                            getPaddingLeft(), getWidth() - getPaddingRight());
                     if (dx == 0) return false;
+                    // At either end of the row there is nothing to scroll: RecyclerView's own rule keeps the cell
+                    // on screen then, and scrolling by a dx it cannot apply would only fight it.
+                    if (dx > 0 ? !parent.canScrollHorizontally(1) : !parent.canScrollHorizontally(-1)) return false;
                     if (immediate || reducedMotion || !animations) parent.scrollBy(dx, 0);
                     else parent.smoothScrollBy(dx, 0);
                     return true;
@@ -1150,11 +1152,42 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         tileRefresh.onStart();
     }
 
+    /**
+     * Writes the owner's own layout (order.txt lives in the app's private storage and cannot be pulled over ADB) and
+     * the on-TV choices into a small text file in the launcher's external folder. That makes a backup before a
+     * reinstall possible: an update keeps the data, only uninstalling loses it.
+     */
+    private void exportSettingsBackup() {
+        try {
+            java.io.File dir = getExternalFilesDir(null);
+            if (dir == null) return;
+            StringBuilder sb = new StringBuilder("tvhome-settings 1\n");
+            Order order = Order.load(Order.file(this));
+            if (order != null) sb.append(Order.encode(order));
+            android.content.SharedPreferences prefs =
+                    getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+            for (java.util.Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+                sb.append("pref ").append(e.getKey()).append('=')
+                        .append(String.valueOf(e.getValue())).append('\n');
+            }
+            java.io.File tmp = new java.io.File(dir, "launcher-backup.txt.tmp");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            java.io.File target = new java.io.File(dir, "launcher-backup.txt");
+            if (target.exists()) target.delete();
+            tmp.renameTo(target);
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
         perfMeter.start();
+        // Keeps a readable copy of the layout and the on-TV choices beside the theme files, for a backup.
+        exportSettingsBackup();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();

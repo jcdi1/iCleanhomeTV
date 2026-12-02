@@ -12,12 +12,18 @@ final class SceneHome {
     }
 
     /**
-     * How far the row has to scroll sideways so the card whose cell starts at cellLeft stands on the anchor, the
-     * row's left padding: positive scrolls forward, negative back. Always the whole distance, even when the cell is
-     * already on screen, so the focused card never moves from the anchor and the others pass under it.
+     * How far a sideways row has to scroll so the focus behaves like the stock Android TV launcher: the focus
+     * moves through the cells that are on screen while the row stands still, and once it passes the middle of
+     * them the row follows it, keeping the focused cell on that middle pivot. {@code cellLeft} is in view
+     * coordinates (the row's scroll applied), so the result is relative to where the row is now: positive
+     * scrolls forward, negative back, and 0 means the cell is already where it belongs.
      */
-    static int anchorDx(int cellLeft, int anchorPx) {
-        return cellLeft - anchorPx;
+    static int followDx(int cellLeft, int cellWidth, int viewportLeft, int viewportRight) {
+        int width = viewportRight - viewportLeft;
+        if (cellWidth <= 0 || width <= 0) return 0;
+        int visible = Math.max(1, width / cellWidth);
+        int pivotX = viewportLeft + ((visible - 1) / 2) * cellWidth;
+        return cellLeft - pivotX;
     }
 
     /**
