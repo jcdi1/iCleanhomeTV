@@ -9,10 +9,11 @@
   "vpn_app": "io.github.romanvht.byedpi",
   "ambient_glow": false,
   "app_library": true,
-  "library_button": true,
+  "library_button": false,
   "show_library_pill": true,
   "tile_menu": true,
   "online_wallpapers": "bing",
-  "online_wallpapers_keep": 8,
-  "online_wallpapers_hour": 6
+  "online_wallpapers_keep": 24,
+  "online_wallpapers_every_hours": 3,
+  "online_wallpapers_markets": "ru-RU,en-US,de-DE,fr-FR,ja-JP,zh-CN,it-IT,en-GB"
 }

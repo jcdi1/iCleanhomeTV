@@ -220,6 +220,23 @@ final class WallpaperPlayer {
         return WallpaperMood.select(files, moods, WallpaperMood.timeOfDay(now.getHour() * 60 + now.getMinute(), sun[0], sun[1]));
     }
 
+    /**
+     * Another set of pictures arrived for the running rotation (the online source downloaded new ones): put it in
+     * place and move to a picture from it now, instead of rebuilding Home for the same layout. The files have to be
+     * the same source Home was built with; a theme change, a single picked picture or the wallpaper being off is
+     * not this method's business and leaves the rotation alone.
+     */
+    void reloadCollection(List<File> pictures) {
+        if (closed || pictures == null || pictures.isEmpty() || files.isEmpty()) return;
+        if (collectionKey(pictures).equals(collectionKey(files))) return;
+        files.clear();
+        files.addAll(pictures);
+        // The old picture's "changed" time would keep the rotation on the new set's interval; a fresh picture from
+        // the new set is what tells the owner the wallpapers moved on.
+        preferences.edit().putLong("changed", 0).apply();
+        update();
+    }
+
     void close() {
         active = false;
         closed = true;

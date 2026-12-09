@@ -157,6 +157,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Frame statistics behind the hold-Settings "Performance" row. */
     private final PerfMeter perfMeter = new PerfMeter();
     private WallpaperPlayer wallpaperPlayer;
+    /** True when the rotation plays the downloaded online pictures (config.onlineWallpapersShown). */
+    private boolean onlineWallpapersShown;
     private GlassView glass;
     private View ambient;
     private TextView heroName;
@@ -457,8 +459,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             clockRefresh.start();   // the wall clock was set: line the redraw up with the new minute
         }
     };
+    /** ACTION_SCREEN_ON: the panel lighting up is the one signal every firmware sends when a TV leaves standby. */
+    private final IntentFilter screenFilter = new IntentFilter(Intent.ACTION_SCREEN_ON);
     /** Keeps the Home clocks moving on Android before 12 when the firmware stops ACTION_TIME_TICK (see ClockRefresh). */
     private ClockRefresh clockRefresh;
+    /**
+     * The screen came back on, which on a TV means the set was woken from standby. Plenty of firmware keeps the
+     * launcher resumed while the panel is off, so onResume alone would not run: the interval check and the picture
+     * change have to be started from here too.
+     */
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            // A night in standby is longer than the rotation interval: the wall clock says a new picture is due.
+            android.util.Log.i("TvHome.Wallpaper", "screen on: checking the rotation and the online pictures");
+            if (wallpaperPlayer != null) wallpaperPlayer.update();
+            OnlineWallpapers.refreshIfDue(MainActivity.this, MainActivity.this::reloadOnlineWallpapers);
+        }
+    };
     private final Runnable minuteTick = new Runnable() {
         @Override
         public void run() {
@@ -469,8 +487,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (festive) updateWifiLabel();
             sky.update();
             wallpaperPlayer.update();
-            // A TV left on overnight starts the new day's Bing picture at the configured hour, without a restart.
-            OnlineWallpapers.refreshIfDue(MainActivity.this);
+            // A TV left on all evening picks up the day's new pictures without a restart; the interval decides.
+            OnlineWallpapers.refreshIfDue(MainActivity.this, MainActivity.this::reloadOnlineWallpapers);
             handler.postDelayed(this, MINUTE_MS);
         }
     };
@@ -483,15 +501,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A reinstall (Android refuses an update signed with another key) took the private order.txt and settings
+        // with it; the backup in the external folder survived, so put them back before anything reads them.
+        SettingsRestore.applyPending(this);
         // Cold start is one thread doing everything in a row on a slow CPU. Start what can run beside the layout
         // inflate first: the tile artwork and fonts warm up on their own thread, and the wallpaper decodes on its own.
         StartupWarmup.start(this);
         installBundledTheme();
-        // Bing's picture of the day, at most once a day: Home is recreated once when new pictures arrive.
-        OnlineWallpapers.refreshIfDue(this);
+        // Bing's pictures: fetched when the interval has passed, so a TV that only ever wakes from standby still
+        // gets new ones. On a cold start the result is handled by the callback, without rebuilding Home.
+        OnlineWallpapers.refreshIfDue(this, this::reloadOnlineWallpapers);
         requestHomeRoleIfNeeded();
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
+        onlineWallpapersShown = cfg.onlineWallpapersShown;
         wallpaperPlayer = new WallpaperPlayer(this, cfg);
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
@@ -1144,8 +1167,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         started = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
+            registerReceiver(screenReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
             registerReceiver(timeReceiver, timeFilter);
+            registerReceiver(screenReceiver, screenFilter);
         }
         updateClockVisibility();
         clockRefresh.start();   // with timeReceiver: while Home is visible, paused or not
@@ -1155,7 +1180,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /**
      * Writes the owner's own layout (order.txt lives in the app's private storage and cannot be pulled over ADB) and
      * the on-TV choices into a small text file in the launcher's external folder. That makes a backup before a
-     * reinstall possible: an update keeps the data, only uninstalling loses it.
+     * reinstall possible: an update keeps the data, only uninstalling loses it. Each pref line carries its type,
+     * because SharedPreferences returns a value as the type it was written with, and the restore has to write the
+     * same one back (SettingsRestore and the older "pref key=value" lines it still reads).
      */
     private void exportSettingsBackup() {
         try {
@@ -1167,8 +1194,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             android.content.SharedPreferences prefs =
                     getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
             for (java.util.Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
-                sb.append("pref ").append(e.getKey()).append('=')
-                        .append(String.valueOf(e.getValue())).append('\n');
+                Object value = e.getValue();
+                String type = value instanceof Boolean ? "bool"
+                        : value instanceof Integer ? "int"
+                        : value instanceof Long ? "long"
+                        : value instanceof Float ? "float" : "str";
+                sb.append("pref ").append(e.getKey()).append(' ').append(type).append(' ')
+                        .append(String.valueOf(value)).append('\n');
             }
             java.io.File tmp = new java.io.File(dir, "launcher-backup.txt.tmp");
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
@@ -1179,6 +1211,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             tmp.renameTo(target);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * New online pictures were downloaded: put them into the rotation that is already on screen. Rebuilding Home
+     * would show them too, but it flashes the whole layout; nothing else on Home depends on the wallpaper.
+     */
+    private void reloadOnlineWallpapers() {
+        if (wallpaperPlayer == null || !onlineWallpapersShown) return;
+        java.util.List<File> online = OnlineWallpapers.images(this);
+        if (!online.isEmpty()) wallpaperPlayer.reloadCollection(online);
     }
 
     @Override
@@ -1239,6 +1281,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (gameDay != null) gameDay.start();
         sky.update();
         wallpaperPlayer.start();
+        // Coming back to Home is the other moment a TV is awake: overnight in standby counts as elapsed time, so the
+        // interval can be over without a single tick having run.
+        OnlineWallpapers.refreshIfDue(this, this::reloadOnlineWallpapers);
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && lamp != null) {
             lamp.start();
@@ -1445,6 +1490,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onStop();
         started = false;
         unregisterReceiver(timeReceiver);
+        unregisterReceiver(screenReceiver);
         clockRefresh.stop();
         handler.removeCallbacks(clockCheck);
         stopped = true;

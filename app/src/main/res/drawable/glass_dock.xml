@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The matte band the dock sits on: wide radius, a little lighter than the panels, sheen along the top edge. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#CC17181C" android:endColor="#CC0A0B0D" />
+            <corners android:radius="34dp" />
+            <stroke android:width="1dp" android:color="#26FFFFFF" />
+        </shape>
+    </item>
+    <item android:gravity="top" android:height="52dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#1AFFFFFF" android:endColor="#00FFFFFF" />
+            <corners android:radius="34dp" />
+        </shape>
+    </item>
+</layer-list>

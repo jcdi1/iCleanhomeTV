@@ -13,8 +13,8 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
         minSdk 26
         targetSdk 34
-        versionCode 38
-        versionName "4.11"
+        versionCode 45
+        versionName "4.12"
     }
 
     buildTypes {
@@ -39,6 +39,12 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        // A plain JVM test may reach an android.util.Log line (SettingsRestore logs the keys it skips); without this
+        // the whole test fails with "Method w in android.util.Log not mocked" instead of checking the parsed text.
+        unitTests.returnDefaultValues = true
     }
 }
 

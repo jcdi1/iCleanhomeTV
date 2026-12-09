@@ -297,10 +297,14 @@ final class Config {
      * exactly the theme's pictures.
      */
     String onlineWallpapers = "";
+    /** True when Home plays the downloaded pictures: the source is on and no theme picture was picked on the TV. */
+    boolean onlineWallpapersShown;
     /** How many downloaded pictures to keep on the TV ({@code online_wallpapers_keep}). */
-    int onlineWallpapersKeep = 8;
-    /** The local hour from which the once-a-day fetch may run ({@code online_wallpapers_hour}). */
-    int onlineWallpapersHour = 6;
+    int onlineWallpapersKeep = 24;
+    /** How many hours may pass between two fetches ({@code online_wallpapers_every_hours}). */
+    int onlineWallpapersEveryHours = 3;
+    /** The Bing markets whose picture of the day is collected ({@code online_wallpapers_markets}). */
+    String onlineWallpapersMarkets = "";
 
     /** The on-TV switch for the colour wash (Launcher settings); overrides ambient_glow from the theme. */
     static final String AMBIENT_GLOW_KEY = "ambient_glow";
@@ -804,8 +808,13 @@ final class Config {
                 choices.getBoolean(UPDATE_CHECKS_KEY, true));
         // Online pictures: a source of their own, offered in the picker as a separate choice.
         config.onlineWallpapers = json == null ? "" : string(json, "online_wallpapers", "");
-        config.onlineWallpapersKeep = json == null ? 8 : integer(json, "online_wallpapers_keep", 8, 1, 30);
-        config.onlineWallpapersHour = json == null ? 6 : integer(json, "online_wallpapers_hour", 6, 0, 23);
+        config.onlineWallpapersKeep = json == null ? 24 : integer(json, "online_wallpapers_keep", 24, 1, 60);
+        config.onlineWallpapersEveryHours = json == null ? 3
+                : integer(json, "online_wallpapers_every_hours", 3, 1, 24);
+        config.onlineWallpapersMarkets = json == null ? "" : string(json, "online_wallpapers_markets", "");
+        // Home plays the downloaded pictures when the source is on and the TV did not pick one of the theme's own.
+        config.onlineWallpapersShown = !config.onlineWallpapers.isEmpty()
+                && (wallpaperChoice == null || WallpaperRotation.CHOICE_BING.equals(wallpaperChoice));
         return config;
     }
 
