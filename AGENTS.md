@@ -22,9 +22,9 @@ Ukrainian: «Головний екран», English and others: «Home». The pa
 
 ## What you need
 
-- The APK. Take the newest release: `gh release download --repo ungurenko/cleanhome-tv --pattern '*.apk'`.
+- The APK. Take the newest release: `gh release download --repo jcdi1/iCleanhomeTV --pattern '*.apk'`.
   Without a signed-in `gh`, use the public API:
-  `curl -sL https://api.github.com/repos/ungurenko/cleanhome-tv/releases/latest | grep -o 'https://[^"]*\.apk' | head -n 1 | xargs curl -sLO`.
+  `curl -sL https://api.github.com/repos/jcdi1/iCleanhomeTV/releases/latest | grep -o 'https://[^"]*\.apk' | head -n 1 | xargs curl -sLO`.
   Build from source only when the person wants changes (see «Change the launcher»).
 - The TV and the computer in the same home network.
 - `adb` for path A: `brew install android-platform-tools` on macOS, `winget install Google.PlatformTools` on
@@ -118,6 +118,12 @@ This is the point of the project: the person tells you what they want, you chang
   each with a comment). Theme overrides: `app/src/main/assets/theme/config.json`.
 - Wallpapers: put 1920×1080 JPEGs into `app/src/main/assets/theme/wallpapers/` and rebuild. They rotate every
   30 minutes (`wallpaper_rotation_minutes`), and the on-TV picker shows them with previews.
+- Online pictures: `"online_wallpapers": "bing"` in the pushed theme's `config.json` makes the launcher download
+  Bing's picture of the day on its own, several markets at once and up to `online_wallpapers_keep` (24) of the
+  last days, named after the subject so one photo cannot appear eight times. The fetch is interval-based
+  (`online_wallpapers_every_hours`, 3 by default, no time-of-day gate) and runs on start, on every return to
+  Home and when the screen comes back on, so a TV that only ever wakes from standby still gets new pictures.
+  It never rebuilds Home: new files are added to the running rotation (`WallpaperPlayer.reloadCollection`).
 - The Home screen layout «Сцена» lives in `SceneHome.java` and `MainActivity.java`; a performance report with
   measured numbers is in `PERFORMANCE-REVIEW.md`.
 - Comments in the code mention `build-and-install.sh` and `tools/tv.py`. Those scripts belong to the upstream
